@@ -129,7 +129,7 @@ func (config DecompressConfig) ToMiddleware() (echo.MiddlewareFunc, error) {
 }
 
 func isGzipContentEncoding(v string) bool {
-	return strings.EqualFold(v, GZIPEncoding)
+	return strings.EqualFold(v, GZIPEncoding) || strings.EqualFold(v, "x-gzip")
 }
 
 type limitedGzipReader struct {

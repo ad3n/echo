@@ -121,6 +121,9 @@ type Echo struct {
 
 // JSONSerializer is the interface that encodes and decodes JSON to and from interfaces.
 type JSONSerializer interface {
+	// Serialize writes JSON to c.Response(). [Context.JSON], [Context.JSONPretty],
+	// and [Context.JSONP] can supply a wrapped response writer. Use [UnwrapResponse]
+	// to access the underlying [Response], and write through c.Response().
 	Serialize(c *Context, target any, indent string) error
 	Deserialize(c *Context, target any) error
 }

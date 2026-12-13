@@ -29,9 +29,13 @@ type StartConfig struct {
 	CertFilesystem fs.FS
 
 	// Listener is used to start server with the custom listener.
+	// Echo serves Listener as provided without wrapping it in TLS; when used with
+	// StartTLS, a caller-supplied TLS listener must already carry its own certificates.
 	Listener net.Listener
 
-	// TLSConfig is used to configure TLS. If Listener is set, TLSConfig is not used to create the listener.
+	// TLSConfig is used to configure TLS when StartConfig creates the listener.
+	// If Listener is set, TLSConfig is not used to create or configure the listener,
+	// and StartTLS clones a non-nil TLSConfig without mutating the caller's config.
 	TLSConfig *tls.Config
 
 	// ListenerAddrFunc will be called after listener is created and started to listen for connections. This is useful in
@@ -71,6 +75,8 @@ func (sc StartConfig) Start(ctx stdContext.Context, h http.Handler) error {
 // StartTLS starts given Handler with HTTPS server.
 // If `certFile` or `keyFile` is `string` the values are treated as file paths.
 // If `certFile` or `keyFile` is `[]byte` the values are treated as the certificate or key as-is.
+// If `Listener` is set, StartTLS does not wrap or reconfigure it and does not mutate `TLSConfig`;
+// a caller-supplied TLS listener must already carry its own certificates.
 func (sc StartConfig) StartTLS(ctx stdContext.Context, h http.Handler, certFile, keyFile any) error {
 	certFs := sc.CertFilesystem
 	if certFs == nil {
@@ -94,6 +100,10 @@ func (sc StartConfig) StartTLS(ctx stdContext.Context, h http.Handler, certFile,
 			NextProtos: []string{"h2"},
 			//NextProtos: []string{"http/1.1"}, // Disallow "h2", allow http
 		}
+	} else {
+		// Clone performs a shallow copy of slice fields (e.g. Certificates), so replace
+		// Certificates with a fresh slice below rather than appending/mutating in place.
+		sc.TLSConfig = sc.TLSConfig.Clone()
 	}
 	sc.TLSConfig.Certificates = []tls.Certificate{cer}
 	return sc.start(ctx, h)
