@@ -247,6 +247,10 @@ func (w *delayedStatusWriter) Write(data []byte) (int, error) {
 	return w.ResponseWriter.Write(data)
 }
 
+func (w *delayedStatusWriter) WriteString(s string) (int, error) {
+	return w.Write(stringToBytes(s))
+}
+
 func (w *delayedStatusWriter) Flush() {
 	if !w.committed && supportsFlush(w.ResponseWriter) {
 		// Flushing sends the headers, so send the delayed status first.

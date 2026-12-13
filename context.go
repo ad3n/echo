@@ -621,7 +621,11 @@ func (w *jsonpResponseWriter) start() error {
 		return w.err
 	}
 	w.started = true
-	w.ResponseWriter.Header().Set(HeaderContentType, w.contentType)
+	header := w.ResponseWriter.Header()
+	if values := header[HeaderContentType]; len(values) != 1 || values[0] != w.contentType {
+		header.Set(HeaderContentType, w.contentType)
+	}
+
 	if w.err = writeJSONPHeader(w.ResponseWriter, w.code, w.callback); w.err != nil {
 		return w.err
 	}
@@ -784,12 +788,24 @@ func (c *Context) Stream(code int, contentType string, r io.Reader) error {
 	previousContentType, hasContentType := header[HeaderContentType]
 	c.writeContentType(contentType)
 
-	writer := delayedStatusWriter{ResponseWriter: c.response, status: code}
-	// Restore the header for the error handler if the stream fails before writing.
+	writer := &c.dsw
+	if c.dswInUse {
+		writer = new(delayedStatusWriter)
+	}
+
+	*writer = delayedStatusWriter{ResponseWriter: c.response, status: code}
+	c.dswInUse = true
 	defer func() {
-		if writer.committed {
+		committed := writer.committed
+		if writer == &c.dsw {
+			c.dswInUse = false
+			c.dsw = delayedStatusWriter{}
+		}
+
+		if committed {
 			return
 		}
+
 		if hasContentType {
 			header[HeaderContentType] = previousContentType
 		} else {
@@ -797,12 +813,14 @@ func (c *Context) Stream(code int, contentType string, r io.Reader) error {
 		}
 	}()
 
-	if _, err := io.Copy(&writer, r); err != nil {
+	if err := copyStream(writer, r); err != nil {
 		return err
 	}
+
 	if !writer.committed {
 		writer.WriteHeader(code)
 	}
+
 	return nil
 }
 
